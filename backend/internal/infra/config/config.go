@@ -50,6 +50,17 @@ type Config struct {
 	Routing           RoutingConfig           `yaml:"routing"`
 	Audit             AuditConfig             `yaml:"audit"`
 	ClientKeyDefaults ClientKeyDefaultsConfig `yaml:"clientKeyDefaults"`
+	// FlareSolverr 是本地补丁配置：官方首版仅 none/manual clearance。
+	FlareSolverr      FlareSolverrConfig      `yaml:"flaresolverr"`
+}
+
+// FlareSolverrConfig 配置可选的 Cloudflare clearance 自动刷新。
+type FlareSolverrConfig struct {
+	Enabled     bool     `yaml:"enabled"`
+	URL         string   `yaml:"url"`
+	MaxTimeout  Duration `yaml:"maxTimeout"`
+	TargetURL   string   `yaml:"targetURL"`
+	MinInterval Duration `yaml:"minInterval"`
 }
 
 type ServerConfig struct {

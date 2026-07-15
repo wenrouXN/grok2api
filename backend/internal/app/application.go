@@ -153,7 +153,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Applicat
 	}
 	mediaService := mediaapp.NewService(mediaAssetRepo, mediaJobRepo, localMediaStore, refreshLock, mediaConfig(cfg))
 
-	egressManager := infraegress.NewManager(egressRepo, cipher)
+	egressManager := infraegress.NewManagerWithFlare(egressRepo, cipher, infraegress.FlareSolverrConfig{
+		Enabled:     cfg.FlareSolverr.Enabled,
+		URL:         cfg.FlareSolverr.URL,
+		MaxTimeout:  cfg.FlareSolverr.MaxTimeout.Value(),
+		TargetURL:   cfg.FlareSolverr.TargetURL,
+		MinInterval: cfg.FlareSolverr.MinInterval.Value(),
+	})
 	cliAdapter := cliprovider.NewAdapter(cliprovider.Config{BaseURL: cfg.Provider.Build.BaseURL, ClientVersion: cfg.Provider.Build.ClientVersion, ClientIdentifier: cfg.Provider.Build.ClientIdentifier, TokenAuth: cfg.Provider.Build.TokenAuth, UserAgent: cfg.Provider.Build.UserAgent}, cipher)
 	cliAdapter.SetEgress(egressManager)
 	webAdapter := webprovider.NewAdapter(webProviderConfig(cfg), egressManager, cipher, responseRepo, mediaService)

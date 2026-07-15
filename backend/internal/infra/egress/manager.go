@@ -55,11 +55,14 @@ func (l *Lease) Release() {
 type Manager struct {
 	repository repository.EgressRepository
 	cipher     *security.Cipher
+	flare      FlareSolverrConfig
 	mu         sync.Mutex
 	clients    map[uint64]cachedClient
 	inflight   map[uint64]int
 	nodes      map[domain.Scope]cachedNodeSnapshot
 	nodeLoads  singleflight.Group
+	lastSolve  map[uint64]time.Time
+	solveLoads singleflight.Group
 }
 
 type cachedClient struct {
@@ -74,7 +77,20 @@ type cachedNodeSnapshot struct {
 }
 
 func NewManager(repository repository.EgressRepository, cipher *security.Cipher) *Manager {
-	return &Manager{repository: repository, cipher: cipher, clients: make(map[uint64]cachedClient), inflight: make(map[uint64]int), nodes: make(map[domain.Scope]cachedNodeSnapshot)}
+	return NewManagerWithFlare(repository, cipher, FlareSolverrConfig{})
+}
+
+// NewManagerWithFlare 创建带可选 FlareSolverr 自动 clearance 刷新的出口管理器（本地补丁）。
+func NewManagerWithFlare(repository repository.EgressRepository, cipher *security.Cipher, flare FlareSolverrConfig) *Manager {
+	return &Manager{
+		repository: repository,
+		cipher:     cipher,
+		flare:      flare.normalized(),
+		clients:    make(map[uint64]cachedClient),
+		inflight:   make(map[uint64]int),
+		nodes:      make(map[domain.Scope]cachedNodeSnapshot),
+		lastSolve:  make(map[uint64]time.Time),
+	}
 }
 
 func (m *Manager) Acquire(ctx context.Context, scope domain.Scope, affinity string) (*Lease, error) {
@@ -141,6 +157,15 @@ func (m *Manager) acquire(ctx context.Context, scope domain.Scope, affinity stri
 	}
 	if scope != domain.ScopeBuild && userAgent == "" {
 		userAgent = DefaultUserAgent
+	}
+	if scope != domain.ScopeBuild && selected.ID != 0 && (cookies == "" || !strings.Contains(cookies, "cf_clearance=")) {
+		if refreshed, refreshErr := m.refreshClearance(ctx, selected, proxyURL); refreshErr == nil {
+			cookies = refreshed.Cookies
+			if strings.TrimSpace(refreshed.UserAgent) != "" {
+				userAgent = strings.TrimSpace(refreshed.UserAgent)
+			}
+			selected.UserAgent = userAgent
+		}
 	}
 	client, err := m.clientFor(selected.ID, scope, proxyURL, userAgent, cookies)
 	if err != nil {
@@ -305,6 +330,8 @@ func (m *Manager) FeedbackForScope(ctx context.Context, scope domain.Scope, node
 		m.mu.Lock()
 		m.invalidateClientLocked(nodeID)
 		m.mu.Unlock()
+		// 本地补丁：403 时尝试用 FlareSolverr 刷新 clearance（同一代理）
+		go m.maybeRefreshAfterForbidden(context.WithoutCancel(ctx), value)
 	default:
 		value.FailureCount++
 		value.Health = max(0.05, value.Health*0.7)
@@ -330,6 +357,76 @@ func (m *Manager) invalidateClientLocked(nodeID uint64) {
 		cached.client.CloseIdleConnections()
 	}
 	delete(m.clients, nodeID)
+}
+
+
+func (m *Manager) maybeRefreshAfterForbidden(ctx context.Context, value domain.Node) {
+	if m == nil || !m.flare.normalized().Enabled || value.ID == 0 {
+		return
+	}
+	if value.Scope != domain.ScopeWeb && value.Scope != domain.ScopeWebAsset && value.Scope != domain.ScopeConsole {
+		return
+	}
+	proxyURL, err := m.cipher.Decrypt(value.EncryptedProxyURL)
+	if err != nil {
+		return
+	}
+	proxyURL, err = application.NormalizeProxyURL(proxyURL)
+	if err != nil {
+		return
+	}
+	_, _ = m.refreshClearance(ctx, value, proxyURL)
+}
+
+func (m *Manager) refreshClearance(ctx context.Context, node domain.Node, proxyURL string) (clearanceResult, error) {
+	cfg := m.flare.normalized()
+	if !cfg.Enabled || cfg.URL == "" || node.ID == 0 {
+		return clearanceResult{}, fmt.Errorf("FlareSolverr 未启用")
+	}
+	m.mu.Lock()
+	last := m.lastSolve[node.ID]
+	m.mu.Unlock()
+	if !last.IsZero() && time.Since(last) < cfg.MinInterval {
+		return clearanceResult{}, fmt.Errorf("clearance 刷新冷却中")
+	}
+	key := fmt.Sprintf("%d", node.ID)
+	loaded, err, _ := m.solveLoads.Do(key, func() (any, error) {
+		solveCtx, cancel := context.WithTimeout(ctx, cfg.MaxTimeout+20*time.Second)
+		defer cancel()
+		result, err := m.solveClearance(solveCtx, hostReachableProxyURL(proxyURL))
+		if err != nil {
+			return clearanceResult{}, err
+		}
+		// persist cookies (+ UA if empty/outdated)
+		current, err := m.repository.GetEgressNode(solveCtx, node.ID)
+		if err != nil {
+			return clearanceResult{}, err
+		}
+		encrypted, err := m.cipher.Encrypt(result.Cookies)
+		if err != nil {
+			return clearanceResult{}, err
+		}
+		current.EncryptedCloudflareCookie = encrypted
+		if strings.TrimSpace(result.UserAgent) != "" {
+			current.UserAgent = strings.TrimSpace(result.UserAgent)
+		}
+		current.LastError = ""
+		// 不强制抬高健康度，只清冷却，让下一次请求再试
+		current.CooldownUntil = nil
+		if _, err := m.repository.UpdateEgressNode(solveCtx, current); err != nil {
+			return clearanceResult{}, err
+		}
+		m.mu.Lock()
+		m.lastSolve[node.ID] = time.Now().UTC()
+		m.invalidateClientLocked(node.ID)
+		m.mu.Unlock()
+		m.invalidateNodes(current.Scope)
+		return result, nil
+	})
+	if err != nil {
+		return clearanceResult{}, err
+	}
+	return loaded.(clearanceResult), nil
 }
 
 func BuildSSOCookie(token, cloudflareCookies string) string {
