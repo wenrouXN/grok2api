@@ -702,10 +702,23 @@ func (h *Handler) getVideo(c *gin.Context) {
 		writeGatewayError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, videoGenerationResponse(job, h.videoContentURL(job.ID)))
+	c.JSON(http.StatusOK, videoGenerationResponse(job, h.videoContentURL(job.ID, job.ResultAssetID)))
 }
 
-func (h *Handler) videoContentURL(jobID string) string {
+func (h *Handler) videoContentURL(jobID, assetID string) string {
+	// 已完成且有本地资产 ID 时，优先返回免认证的公开 assetId 端点，
+	// 这样 xAI provider（下载时不携带 Authorization）也能直接拉取。
+	if assetID != "" {
+		path := "/v1/media/videos/" + url.PathEscape(assetID)
+		baseURL := h.publicAPIBaseURL
+		if h.publicBaseURL != nil {
+			baseURL = strings.TrimRight(strings.TrimSpace(h.publicBaseURL()), "/")
+		}
+		if baseURL == "" {
+			return path
+		}
+		return baseURL + path
+	}
 	path := "/v1/videos/" + url.PathEscape(jobID) + "/content"
 	baseURL := h.publicAPIBaseURL
 	if h.publicBaseURL != nil {

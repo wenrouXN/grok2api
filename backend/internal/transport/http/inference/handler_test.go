@@ -107,10 +107,19 @@ func TestWriteVideoContentRejectsDeclaredOversizeMedia(t *testing.T) {
 
 func TestVideoContentURLUsesConfiguredPublicAPIBase(t *testing.T) {
 	handler := NewHandler(nil, nil, 1<<20, "https://api.example.com/grok2api/")
-	response := videoGenerationResponse(mediadomain.Job{ID: "video_request_1", Status: mediadomain.StatusCompleted, UpstreamURL: "https://assets.grok.com/source.mp4"}, handler.videoContentURL("video_request_1"))
+	response := videoGenerationResponse(mediadomain.Job{ID: "video_request_1", Status: mediadomain.StatusCompleted, UpstreamURL: "https://assets.grok.com/source.mp4"}, handler.videoContentURL("video_request_1", ""))
 	video, ok := response["video"].(gin.H)
 	if !ok || video["url"] != "https://api.example.com/grok2api/v1/videos/video_request_1/content" {
 		t.Fatalf("response = %#v", response)
+	}
+}
+
+func TestVideoContentURLUsesPublicAssetEndpointWhenAssetIDPresent(t *testing.T) {
+	handler := NewHandler(nil, nil, 1<<20, "https://api.example.com/grok2api/")
+	got := handler.videoContentURL("video_request_1", "vid_dlZ0VenyOw3_EVBwg2IVlc6Kmfiyq2fz")
+	want := "https://api.example.com/grok2api/v1/media/videos/vid_dlZ0VenyOw3_EVBwg2IVlc6Kmfiyq2fz"
+	if got != want {
+		t.Fatalf("asset URL = %q, want %q", got, want)
 	}
 }
 
@@ -119,11 +128,11 @@ func TestVideoContentURLFollowsRuntimePublicAPIBase(t *testing.T) {
 	handler := NewHandler(nil, nil, 1<<20, "https://static.example.com").SetPublicAPIBaseURLResolver(func() string {
 		return baseURL
 	})
-	if got := handler.videoContentURL("video_request_1"); got != "https://old.example.com/v1/videos/video_request_1/content" {
+	if got := handler.videoContentURL("video_request_1", ""); got != "https://old.example.com/v1/videos/video_request_1/content" {
 		t.Fatalf("initial URL = %q", got)
 	}
 	baseURL = "https://new.example.com/api/"
-	if got := handler.videoContentURL("video_request_2"); got != "https://new.example.com/api/v1/videos/video_request_2/content" {
+	if got := handler.videoContentURL("video_request_2", ""); got != "https://new.example.com/api/v1/videos/video_request_2/content" {
 		t.Fatalf("updated URL = %q", got)
 	}
 }
