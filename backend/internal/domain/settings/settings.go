@@ -36,6 +36,7 @@ type FrontendConfig struct {
 type ProviderConsoleConfig struct {
 	BaseURL     string
 	ChatTimeout time.Duration
+	SearchTools bool
 }
 
 type MediaConfig struct {

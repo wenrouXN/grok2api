@@ -103,6 +103,7 @@ export const settingsSchema = z.object({
   providerConsole: z.object({
     baseURL: z.url().refine((value) => value.startsWith("https://")),
     chatTimeout: consoleChatDuration,
+    searchTools: z.boolean(),
   }),
   batch: z.object({
     importConcurrency: positiveInteger.max(50),
