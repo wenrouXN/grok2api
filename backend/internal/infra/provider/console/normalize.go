@@ -39,6 +39,9 @@ func normalizeRequest(body []byte, spec ModelSpec) ([]byte, error) {
 	normalizeReasoning(payload, spec)
 	ensureReasoningInclude(payload)
 	retainedClientTools := normalizeConsoleTools(payload)
+	if spec.SearchTools {
+		mergeSearchTools(payload)
+	}
 	normalizeConsoleToolChoice(payload, retainedClientTools)
 	return json.Marshal(payload)
 }
@@ -293,6 +296,38 @@ func normalizeConsoleTools(payload map[string]any) bool {
 	return retainedClientTools
 }
 
+func mergeSearchTools(payload map[string]any) {
+	defaults := []any{
+		map[string]any{"type": "web_search", "enable_image_understanding": true},
+		map[string]any{"type": "x_search", "enable_video_understanding": true},
+	}
+	// function 形式的 web_search/x_search（OpenAI 兼容请求的标准声明方式）同样映射到
+	// 内置工具位，避免请求自带时被当作普通 function 追加导致上游 "Duplicate tool names" 400。
+	positions := map[string]int{
+		"web_search": 0, "x_search": 1,
+		"function:web_search": 0, "function:x_search": 1,
+	}
+	result := append([]any(nil), defaults...)
+	if value, exists := payload["tools"]; exists && value != nil {
+		tools, _ := value.([]any)
+		for _, tool := range tools {
+			identity := toolIdentity(tool)
+			if index, exists := positions[identity]; identity != "" && exists {
+				result[index] = tool
+				continue
+			}
+			if identity != "" {
+				positions[identity] = len(result)
+			}
+			result = append(result, tool)
+		}
+	}
+	payload["tools"] = result
+	if _, exists := payload["tool_choice"]; !exists {
+		payload["tool_choice"] = "auto"
+	}
+}
+
 func normalizeConsoleToolChoice(payload map[string]any, retainedClientTools bool) {
 	if _, exists := payload["tools"]; !exists {
 		delete(payload, "tool_choice")
@@ -300,7 +335,12 @@ func normalizeConsoleToolChoice(payload map[string]any, retainedClientTools bool
 	}
 	choice, exists := payload["tool_choice"]
 	if !exists {
-		payload["tool_choice"] = "auto"
+		// 仅当请求携带工具时才需要默认 tool_choice；无工具时强行设置会导致上游
+		// "A tool_choice was set on the request but no tools were specified" 400
+		// （SearchTools 关闭时无 tools 请求不再有搜索工具兜底）。
+		if tools, ok := payload["tools"].([]any); ok && len(tools) > 0 {
+			payload["tool_choice"] = "auto"
+		}
 		return
 	}
 	if value, ok := choice.(string); ok {

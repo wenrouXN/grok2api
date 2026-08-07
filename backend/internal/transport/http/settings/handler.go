@@ -42,6 +42,7 @@ type providerConsoleConfigDTO struct {
 	BaseURL           string `json:"baseURL"`
 	ChatTimeout       string `json:"chatTimeout"`
 	StreamIdleTimeout string `json:"streamIdleTimeout"`
+	SearchTools       bool   `json:"searchTools"`
 }
 
 type mediaConfigDTO struct {
@@ -209,6 +210,7 @@ func (value settingsConfigDTO) toApplication() settingsapp.EditableConfig {
 		ProviderConsole: settingsapp.ProviderConsoleConfig{
 			BaseURL: value.ProviderConsole.BaseURL, ChatTimeout: value.ProviderConsole.ChatTimeout,
 			StreamIdleTimeout: value.ProviderConsole.StreamIdleTimeout,
+			SearchTools:       value.ProviderConsole.SearchTools,
 		},
 		Batch: settingsapp.BatchConfig{
 			ImportConcurrency: value.Batch.ImportConcurrency, ConversionConcurrency: value.Batch.ConversionConcurrency,
@@ -291,6 +293,7 @@ func newSettingsResponse(value settingsapp.Snapshot) settingsResponse {
 			ProviderConsole: providerConsoleConfigDTO{
 				BaseURL: config.ProviderConsole.BaseURL, ChatTimeout: config.ProviderConsole.ChatTimeout,
 				StreamIdleTimeout: config.ProviderConsole.StreamIdleTimeout,
+				SearchTools:       config.ProviderConsole.SearchTools,
 			},
 			Batch: batchConfigDTO{
 				ImportConcurrency: config.Batch.ImportConcurrency, ConversionConcurrency: config.Batch.ConversionConcurrency,

@@ -116,6 +116,7 @@ export const settingsSchema = z.object({
     baseURL: z.url().refine((value) => value.startsWith("https://")),
     chatTimeout: consoleChatDuration,
     streamIdleTimeout: providerStreamIdleDuration,
+    searchTools: z.boolean(),
   }).refine((value) => durationSeconds(value.streamIdleTimeout) <= durationSeconds(value.chatTimeout), {
     path: ["streamIdleTimeout"], message: "invalid",
   }),

@@ -28,6 +28,9 @@ type Config struct {
 	SessionBaseURL           string
 	TimeoutSeconds           int
 	StreamIdleTimeoutSeconds int
+	// SearchTools 控制 Console 上游是否追加 x_search/web_search 搜索工具（默认 false）。
+	// 注意：请求自带 function web_search 时即使开启也不会重复（mergeSearchTools 按 identity 去重）。
+	SearchTools bool
 }
 
 type Adapter struct {
@@ -108,6 +111,9 @@ func (a *Adapter) ForwardResponse(ctx context.Context, request provider.Response
 	if !ok {
 		return jsonProviderResponse(http.StatusBadRequest, map[string]any{"error": map[string]any{"type": "invalid_request_error", "message": "Console 模型不存在"}}), nil
 	}
+	// 搜索工具追加由 providerConsole.searchTools 配置控制（默认 false），
+	// 覆盖 catalog 硬编码的 SearchTools 目录元数据。
+	spec.SearchTools = a.config().SearchTools
 	token, err := a.cipher.Decrypt(request.Credential.EncryptedAccessToken)
 	if err != nil {
 		return nil, err

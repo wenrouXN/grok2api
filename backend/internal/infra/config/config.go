@@ -186,6 +186,10 @@ type ConsoleProviderConfig struct {
 	LegacyUserAgent   string   `yaml:"userAgent"` // Deprecated: 仅用于兼容旧配置文件，不参与请求。
 	ChatTimeout       Duration `yaml:"chatTimeout"`
 	StreamIdleTimeout Duration `yaml:"-"`
+	// SearchTools 控制 Console 上游是否追加 x_search/web_search 搜索工具。
+	// 默认 false（不追加，避免请求自带 function web_search 时工具重名 400）；
+	// web 前端 chat 页面请求自带 type=web_search 内置工具，不受此开关影响。
+	SearchTools bool `yaml:"searchTools"`
 }
 
 // BatchConfig 定义可热加载的账号批量任务并发上限。

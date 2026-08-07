@@ -64,6 +64,7 @@ type ProviderConsoleConfig struct {
 	BaseURL           string
 	ChatTimeout       string
 	StreamIdleTimeout string
+	SearchTools       bool
 }
 
 // ServerConfig 是管理接口使用的推理入口容量输入。
@@ -356,6 +357,7 @@ func applyDomainConfig(base config.Config, value settingsdomain.Config) config.C
 		base.Provider.Console = config.ConsoleProviderConfig{
 			BaseURL: value.ProviderConsole.BaseURL, ChatTimeout: config.Duration(value.ProviderConsole.ChatTimeout),
 			StreamIdleTimeout: config.Duration(value.ProviderConsole.StreamIdleTimeout),
+			SearchTools:       value.ProviderConsole.SearchTools,
 		}
 		if value.ProviderConsole.StreamIdleTimeout <= 0 {
 			base.Provider.Console.StreamIdleTimeout = config.Duration(settingsdomain.DefaultConsoleStreamIdleTimeout)
@@ -456,6 +458,7 @@ func toDomainConfig(value config.Config) settingsdomain.Config {
 		ProviderConsole: settingsdomain.ProviderConsoleConfig{
 			BaseURL: value.Provider.Console.BaseURL, ChatTimeout: value.Provider.Console.ChatTimeout.Value(),
 			StreamIdleTimeout: value.Provider.Console.StreamIdleTimeout.Value(),
+			SearchTools:       value.Provider.Console.SearchTools,
 		},
 		Batch: settingsdomain.BatchConfig{
 			ImportConcurrency: value.Batch.ImportConcurrency, ConversionConcurrency: value.Batch.ConversionConcurrency,

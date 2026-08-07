@@ -46,6 +46,7 @@ type ProviderConsoleConfig struct {
 	BaseURL           string
 	ChatTimeout       time.Duration
 	StreamIdleTimeout time.Duration
+	SearchTools       bool
 }
 
 type MediaConfig struct {

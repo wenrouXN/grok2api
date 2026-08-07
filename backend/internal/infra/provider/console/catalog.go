@@ -19,6 +19,7 @@ type ModelSpec struct {
 	SupportsReasoningEffort bool
 	DefaultReasoningEffort  string
 	MaxOutputTokens         int
+	SearchTools             bool
 }
 
 var catalog = []ModelSpec{

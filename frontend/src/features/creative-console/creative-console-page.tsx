@@ -1797,7 +1797,7 @@ function createBlankChatSession(model: string): ChatSession {
     model,
     promptCacheKey: createCreativeCacheKey(),
     reasoningEffort: "auto",
-    webSearch: false,
+    webSearch: true,
     xSearch: false,
     messages: [],
   };
